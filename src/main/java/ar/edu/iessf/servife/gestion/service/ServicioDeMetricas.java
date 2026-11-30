@@ -10,14 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ar.edu.iessf.servife.common.error.ValidacionException;
+import ar.edu.iessf.servife.common.paginacion.Pagina;
+import ar.edu.iessf.servife.common.paginacion.Paginacion;
 import ar.edu.iessf.servife.gestion.dto.ConteoPorMes;
 import ar.edu.iessf.servife.gestion.dto.ConteoPorNombre;
 import ar.edu.iessf.servife.gestion.dto.MetricasDetalleResponse;
 import ar.edu.iessf.servife.gestion.dto.MetricasResponse;
+import ar.edu.iessf.servife.gestion.dto.TrabajoDePrestadorResponse;
 import ar.edu.iessf.servife.gestion.repository.MetricasRepository;
 import ar.edu.iessf.servife.solicitudes.domain.EstadoSolicitud;
 
@@ -33,7 +38,8 @@ public class ServicioDeMetricas {
     /** Tope del período, para que el gráfico por mes siga siendo legible. */
     static final int MESES_MAXIMOS = 24;
 
-    private static final int TOP_PRESTADORES = 5;
+    /** Largo de los rankings de prestadores y de clientes. */
+    private static final int TOP = 5;
 
     private final MetricasRepository metricas;
     private final Clock reloj;
@@ -57,7 +63,25 @@ public class ServicioDeMetricas {
             metricas.porServicio(periodo.desde(), periodo.hasta(), null),
             ordenarPorEstado(metricas.porEstado(periodo.desde(), periodo.hasta(), null)),
             completarMeses(periodo, metricas.porMes(periodo.desde(), periodo.hasta(), null)),
-            metricas.topPrestadores(periodo.desde(), periodo.hasta(), TOP_PRESTADORES));
+            metricas.topPrestadores(periodo.desde(), periodo.hasta(), TOP),
+            metricas.topClientes(periodo.desde(), periodo.hasta(), TOP));
+    }
+
+    /** E9c. Prestadores con solicitudes en el período, cada uno con su desglose por servicio. */
+    @Transactional(readOnly = true)
+    public Pagina<TrabajoDePrestadorResponse> trabajoPorPrestador(LocalDate desde, LocalDate hasta, Integer page,
+            Integer size) {
+        Periodo periodo = periodo(desde, hasta);
+        Pageable pedido = Paginacion.pedir(page, size, Sort.unsorted());
+        long total = metricas.contarPrestadoresConTrabajo(periodo.desde(), periodo.hasta());
+        List<TrabajoDePrestadorResponse> contenido = metricas
+            .prestadoresConTrabajo(periodo.desde(), periodo.hasta(), pedido.getPageSize(), pedido.getOffset())
+            .stream()
+            .map(p -> new TrabajoDePrestadorResponse(p.uuid(), p.nombre(), p.solicitudes(), p.realizados(),
+                metricas.porServicio(periodo.desde(), periodo.hasta(), p.idPrestador())))
+            .toList();
+        int paginas = (int) Math.ceilDiv(total, pedido.getPageSize());
+        return new Pagina<>(contenido, pedido.getPageNumber(), pedido.getPageSize(), total, paginas);
     }
 
     /** Período validado; lo comparte el dashboard del prestador (E16). */

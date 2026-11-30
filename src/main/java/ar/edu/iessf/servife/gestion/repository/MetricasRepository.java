@@ -2,6 +2,7 @@ package ar.edu.iessf.servife.gestion.repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -36,6 +37,10 @@ public class MetricasRepository {
         + " AND (CAST(? AS BIGINT) IS NULL OR s.id_prestador = ?)";
 
     private static final String REALIZADA = "s.estado IN ('FINALIZADA', 'VALORADA')";
+
+    /** Solicitudes del período de prestadores vigentes. Parámetros: los de DEL_PERIODO. */
+    private static final String DE_PRESTADORES = " FROM solicitudes_servicio s JOIN prestadores p ON p.id_prestador = s.id_prestador"
+        + " WHERE" + DEL_PERIODO + " AND p.eliminado_en IS NULL";
 
     private final JdbcTemplate jdbc;
 
@@ -97,5 +102,37 @@ public class MetricasRepository {
             + " GROUP BY p.id_prestador, p.nombre_apellido ORDER BY cantidad DESC, p.nombre_apellido LIMIT ?",
             (rs, i) -> new ConteoPorNombre(rs.getString("nombre"), rs.getLong("cantidad")),
             desde, hasta, null, null, limite);
+    }
+
+    /** Los clientes vigentes con más solicitudes en el período, de todos los prestadores (vista del gestor). */
+    public List<ConteoPorNombre> topClientes(LocalDate desde, LocalDate hasta, int limite) {
+        return jdbc.query("SELECT c.nombre_apellido AS nombre, count(*) AS cantidad"
+            + " FROM solicitudes_servicio s JOIN clientes c ON c.id_cliente = s.id_cliente"
+            + " WHERE" + DEL_PERIODO + " AND c.eliminado_en IS NULL"
+            + " GROUP BY c.id_cliente, c.nombre_apellido ORDER BY cantidad DESC, c.nombre_apellido LIMIT ?",
+            (rs, i) -> new ConteoPorNombre(rs.getString("nombre"), rs.getLong("cantidad")),
+            desde, hasta, null, null, limite);
+    }
+
+    /** Cuántos prestadores vigentes tienen solicitudes en el período: el total de la lista de E9c. */
+    public long contarPrestadoresConTrabajo(LocalDate desde, LocalDate hasta) {
+        Long total = jdbc.queryForObject("SELECT count(DISTINCT p.id_prestador)" + DE_PRESTADORES, Long.class,
+            desde, hasta, null, null);
+        return total == null ? 0 : total;
+    }
+
+    /** Una página de prestadores vigentes con solicitudes en el período, de más a menos solicitudes. */
+    public List<TrabajoPorPrestador> prestadoresConTrabajo(LocalDate desde, LocalDate hasta, int limite, long salto) {
+        return jdbc.query("SELECT p.id_prestador, p.uuid, p.nombre_apellido, count(*) AS solicitudes,"
+            + " count(*) FILTER (WHERE " + REALIZADA + ") AS realizados" + DE_PRESTADORES
+            + " GROUP BY p.id_prestador, p.uuid, p.nombre_apellido"
+            + " ORDER BY solicitudes DESC, p.nombre_apellido, p.id_prestador LIMIT ? OFFSET ?",
+            (rs, i) -> new TrabajoPorPrestador(rs.getLong("id_prestador"), rs.getObject("uuid", UUID.class),
+                rs.getString("nombre_apellido"), rs.getLong("solicitudes"), rs.getLong("realizados")),
+            desde, hasta, null, null, limite, salto);
+    }
+
+    /** Fila de {@link #prestadoresConTrabajo}. idPrestador es interno: no sale del backend. */
+    public record TrabajoPorPrestador(long idPrestador, UUID uuid, String nombre, long solicitudes, long realizados) {
     }
 }

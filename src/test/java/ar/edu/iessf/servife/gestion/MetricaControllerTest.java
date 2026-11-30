@@ -22,6 +22,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import ar.edu.iessf.servife.common.error.EscritorDeErrores;
+import ar.edu.iessf.servife.common.paginacion.Pagina;
+import ar.edu.iessf.servife.gestion.dto.TrabajoDePrestadorResponse;
 import ar.edu.iessf.servife.config.CorsConfig;
 import ar.edu.iessf.servife.config.JwtConfig;
 import ar.edu.iessf.servife.config.SeguridadConfig;
@@ -86,7 +88,8 @@ class MetricaControllerTest {
         LocalDate hasta = LocalDate.of(2026, 4, 30);
         when(servicio.obtenerDetalle(desde, hasta)).thenReturn(new MetricasDetalleResponse(desde, hasta, 3,
             List.of(new ConteoPorServicio("Gas", 3, 1)), List.of(new ConteoPorNombre("PENDIENTE", 2)),
-            List.of(new ConteoPorMes("2026-03", 1), new ConteoPorMes("2026-04", 2)), List.of(new ConteoPorNombre("Pedro", 1))));
+            List.of(new ConteoPorMes("2026-03", 1), new ConteoPorMes("2026-04", 2)), List.of(new ConteoPorNombre("Pedro", 1)),
+            List.of(new ConteoPorNombre("Ana", 3))));
 
         mvc.perform(get(RUTA + "/detalle").contextPath(CONTEXTO).with(como("PRESTADOR"))).andExpect(status().isForbidden());
         mvc.perform(get(RUTA + "/detalle").contextPath(CONTEXTO).param("desde", "2026-03-01").param("hasta", "2026-04-30")
@@ -97,7 +100,26 @@ class MetricaControllerTest {
             .andExpect(jsonPath("$.porServicio[0].servicio").value("Gas"))
             .andExpect(jsonPath("$.porServicio[0].realizados").value(1))
             .andExpect(jsonPath("$.porMes[1].mes").value("2026-04"))
-            .andExpect(jsonPath("$.topPrestadores[0].nombre").value("Pedro"));
+            .andExpect(jsonPath("$.topPrestadores[0].nombre").value("Pedro"))
+            .andExpect(jsonPath("$.porCliente[0].nombre").value("Ana"));
+    }
+
+    @Test
+    void trabajoPorPrestadorSoloParaGestorYPasaPeriodoYPagina() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        when(servicio.trabajoPorPrestador(LocalDate.of(2026, 3, 1), null, 1, 10)).thenReturn(new Pagina<>(
+            List.of(new TrabajoDePrestadorResponse(uuid, "Pedro", 4, 2, List.of(new ConteoPorServicio("Gas", 4, 2)))),
+            1, 10, 11, 2));
+
+        for (String rol : List.of("CLIENTE", "PRESTADOR")) {
+            mvc.perform(get(RUTA + "/prestadores").contextPath(CONTEXTO).with(como(rol))).andExpect(status().isForbidden());
+        }
+        mvc.perform(get(RUTA + "/prestadores").contextPath(CONTEXTO).param("desde", "2026-03-01").param("page", "1")
+                .param("size", "10").with(como("GESTOR")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElementos").value(11))
+            .andExpect(jsonPath("$.contenido[0].uuid").value(uuid.toString()))
+            .andExpect(jsonPath("$.contenido[0].porServicio[0].servicio").value("Gas"));
     }
 
     @Test
