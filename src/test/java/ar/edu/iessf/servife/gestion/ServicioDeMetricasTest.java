@@ -17,6 +17,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import ar.edu.iessf.servife.common.error.ValidacionException;
+import ar.edu.iessf.servife.common.paginacion.Pagina;
+import ar.edu.iessf.servife.gestion.dto.TrabajoDePrestadorResponse;
 import ar.edu.iessf.servife.gestion.dto.ConteoPorMes;
 import ar.edu.iessf.servife.gestion.dto.ConteoPorNombre;
 import ar.edu.iessf.servife.gestion.dto.ConteoPorServicio;
@@ -95,6 +97,36 @@ class ServicioDeMetricasTest {
         assertThat(detalle.porMes()).containsExactly(new ConteoPorMes("2026-03", 2), new ConteoPorMes("2026-04", 0),
             new ConteoPorMes("2026-05", 2), new ConteoPorMes("2026-06", 1));
         assertThat(detalle.topPrestadores()).extracting(ConteoPorNombre::cantidad).containsExactly(2L, 1L);
+        assertThat(detalle.porCliente()).containsExactly(new ConteoPorNombre("Ana", 5));
+    }
+
+    @Test
+    void trabajoPorPrestadorDesglosaPorServicioYPagina() {
+        long otro = prestador("APROBADO", false);
+        long dadoDeBaja = prestador("APROBADO", true);
+        solicitudDel(prestador, "Gas", "FINALIZADA", "2026-03-10T12:00:00-03:00", false);
+        solicitudDel(prestador, "Gas", "PENDIENTE", "2026-03-11T12:00:00-03:00", false);
+        solicitudDel(prestador, "Plomería", "VALORADA", "2026-03-12T12:00:00-03:00", false);
+        solicitudDel(otro, "Plomería", "ACEPTADA", "2026-03-13T12:00:00-03:00", false);
+        solicitudDel(otro, "Plomería", "FINALIZADA", "2026-03-14T12:00:00-03:00", true);       // baja: no cuenta
+        solicitudDel(dadoDeBaja, "Gas", "FINALIZADA", "2026-03-15T12:00:00-03:00", false);     // prestador de baja
+
+        LocalDate desde = LocalDate.of(2026, 3, 1);
+        LocalDate hasta = LocalDate.of(2026, 3, 31);
+        Pagina<TrabajoDePrestadorResponse> primera = servicio.trabajoPorPrestador(desde, hasta, 0, 1);
+
+        assertThat(primera.totalElementos()).isEqualTo(2);
+        assertThat(primera.totalPaginas()).isEqualTo(2);
+        assertThat(primera.contenido()).singleElement().satisfies(p -> {
+            assertThat(p.solicitudes()).isEqualTo(3);
+            assertThat(p.realizados()).isEqualTo(2);
+            assertThat(p.porServicio()).containsExactly(
+                new ConteoPorServicio("Gas", 2, 1), new ConteoPorServicio("Plomería", 1, 1));
+        });
+        assertThat(servicio.trabajoPorPrestador(desde, hasta, 1, 1).contenido()).singleElement()
+            .satisfies(p -> assertThat(p.porServicio()).containsExactly(new ConteoPorServicio("Plomería", 1, 0)));
+        assertThatThrownBy(() -> servicio.trabajoPorPrestador(desde, hasta, 0, 51))
+            .isInstanceOf(ValidacionException.class);
     }
 
     @Test

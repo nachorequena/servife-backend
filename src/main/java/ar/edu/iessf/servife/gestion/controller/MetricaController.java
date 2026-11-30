@@ -9,8 +9,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import ar.edu.iessf.servife.common.paginacion.Pagina;
 import ar.edu.iessf.servife.gestion.dto.MetricasDetalleResponse;
 import ar.edu.iessf.servife.gestion.dto.MetricasResponse;
+import ar.edu.iessf.servife.gestion.dto.TrabajoDePrestadorResponse;
 import ar.edu.iessf.servife.gestion.service.ServicioDeMetricas;
 
 /**
@@ -40,5 +42,15 @@ public class MetricaController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return servicio.obtenerDetalle(desde, hasta);
+    }
+
+    /** E9c · GET /admin/metricas/prestadores · CU12 · Trabajo por prestador y por servicio, paginado (D46). */
+    @GetMapping("/prestadores")
+    public Pagina<TrabajoDePrestadorResponse> trabajoPorPrestador(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return servicio.trabajoPorPrestador(desde, hasta, page, size);
     }
 }
