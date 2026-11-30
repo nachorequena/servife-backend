@@ -136,4 +136,31 @@ class AuditoriaHttpTest {
         assertThat(UUID.fromString(jdbc.queryForObject(
             "SELECT actor_uuid::text FROM audit_logs WHERE actor_rol = 'CLIENTE'", String.class))).isNotNull();
     }
+
+    @Test
+    void filtraPorRolYPorNombreDeQuienLaHizo() throws Exception {
+        cuenta("clientes", "Ana Pérez", "ana@mail.com");
+        ingresar("ana@mail.com");
+        String gestor = ingresar("gina@mail.com");
+
+        mvc.perform(get("/admin/auditoria").param("rol", "CLIENTE").header(HttpHeaders.AUTHORIZATION, gestor))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElementos").value(1))
+            .andExpect(jsonPath("$.contenido[0].actorNombre").value("Ana Pérez"));
+        mvc.perform(get("/admin/auditoria").param("texto", "  aNA pé ").header(HttpHeaders.AUTHORIZATION, gestor))
+            .andExpect(jsonPath("$.totalElementos").value(1))
+            .andExpect(jsonPath("$.contenido[0].actorRol").value("CLIENTE"));
+        mvc.perform(get("/admin/auditoria").param("texto", "gina").param("rol", "CLIENTE")
+                .header(HttpHeaders.AUTHORIZATION, gestor))
+            .andExpect(jsonPath("$.totalElementos").value(0));
+        // Los comodines de LIKE se buscan literales: "%" no trae todo.
+        mvc.perform(get("/admin/auditoria").param("texto", "%").header(HttpHeaders.AUTHORIZATION, gestor))
+            .andExpect(jsonPath("$.totalElementos").value(0));
+
+        mvc.perform(get("/admin/auditoria").param("texto", "x".repeat(121)).header(HttpHeaders.AUTHORIZATION, gestor))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errores[0].campo").value("texto"));
+        mvc.perform(get("/admin/auditoria").param("rol", "ADMIN").header(HttpHeaders.AUTHORIZATION, gestor))
+            .andExpect(status().isBadRequest());
+    }
 }

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import ar.edu.iessf.servife.common.auditoria.AccionDeAuditoria;
 import ar.edu.iessf.servife.common.paginacion.Pagina;
+import ar.edu.iessf.servife.common.seguridad.Rol;
 import ar.edu.iessf.servife.gestion.dto.RegistroDeAuditoriaResponse;
 import ar.edu.iessf.servife.gestion.service.ServicioDeAuditoria;
 
@@ -26,14 +27,19 @@ public class AuditoriaController {
         this.servicio = servicio;
     }
 
-    /** E17 · GET /admin/auditoria · CU12 · Acciones registradas, lo más nuevo primero, paginado. */
+    /**
+     * E17 · GET /admin/auditoria · CU12 · Acciones registradas, lo más nuevo primero, paginado. Filtra por acción,
+     * por rol y nombre de quien la hizo (D50) y por fechas.
+     */
     @GetMapping
     public Pagina<RegistroDeAuditoriaResponse> listar(
             @RequestParam(required = false) AccionDeAuditoria accion,
+            @RequestParam(required = false) Rol rol,
+            @RequestParam(required = false) String texto,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return servicio.listar(accion, desde, hasta, page, size);
+        return servicio.listar(accion, rol, texto, desde, hasta, page, size);
     }
 }

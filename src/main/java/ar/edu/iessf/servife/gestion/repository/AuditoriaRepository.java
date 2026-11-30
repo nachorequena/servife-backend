@@ -3,6 +3,7 @@ package ar.edu.iessf.servife.gestion.repository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,10 +23,36 @@ public class AuditoriaRepository {
 
     private static final String FECHA = "(a.creado_en AT TIME ZONE 'America/Argentina/Buenos_Aires')::date";
 
-    /** Parámetros: accion, accion, desde, desde, hasta, hasta. null = sin ese filtro. */
+    /** Une cada registro con la tabla del rol de su actor, para leer el nombre (y poder buscar por él). */
+    private static final String DESDE = " FROM audit_logs a"
+        + " LEFT JOIN gestores g ON a.actor_rol = 'GESTOR' AND g.uuid = a.actor_uuid"
+        + " LEFT JOIN clientes c ON a.actor_rol = 'CLIENTE' AND c.uuid = a.actor_uuid"
+        + " LEFT JOIN prestadores p ON a.actor_rol = 'PRESTADOR' AND p.uuid = a.actor_uuid";
+
+    private static final String NOMBRE = "COALESCE(g.nombre_apellido, c.nombre_apellido, p.nombre_apellido)";
+
+    /** Parámetros: los de {@link Filtro#parametros()}. null = sin ese filtro. */
     private static final String FILTRO = " WHERE (CAST(? AS VARCHAR) IS NULL OR a.accion = ?)"
+        + " AND (CAST(? AS VARCHAR) IS NULL OR a.actor_rol = ?)"
+        + " AND (CAST(? AS VARCHAR) IS NULL OR " + NOMBRE + " ILIKE ?)"
         + " AND (CAST(? AS DATE) IS NULL OR " + FECHA + " >= ?)"
         + " AND (CAST(? AS DATE) IS NULL OR " + FECHA + " <= ?)";
+
+    /**
+     * Filtros de E17, todos opcionales. texto busca en el nombre del actor, sin distinguir mayúsculas; llega ya
+     * recortado y validado.
+     */
+    public record Filtro(AccionDeAuditoria accion, Rol rol, String texto, LocalDate desde, LocalDate hasta) {
+
+        private Object[] parametros() {
+            String nombreDeAccion = accion == null ? null : accion.name();
+            String nombreDeRol = rol == null ? null : rol.name();
+            String patron = texto == null ? null
+                : "%" + texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            return new Object[] {nombreDeAccion, nombreDeAccion, nombreDeRol, nombreDeRol, patron, patron,
+                desde, desde, hasta, hasta};
+        }
+    }
 
     private final JdbcTemplate jdbc;
 
@@ -40,24 +67,19 @@ public class AuditoriaRepository {
             accion.name(), accion.entidad().name(), entidadUuid, detalle);
     }
 
-    public long contar(AccionDeAuditoria accion, LocalDate desde, LocalDate hasta) {
-        String nombre = accion == null ? null : accion.name();
-        Long total = jdbc.queryForObject("SELECT count(*) FROM audit_logs a" + FILTRO, Long.class,
-            nombre, nombre, desde, desde, hasta, hasta);
+    public long contar(Filtro filtro) {
+        Long total = jdbc.queryForObject("SELECT count(*)" + DESDE + FILTRO, Long.class, filtro.parametros());
         return total == null ? 0 : total;
     }
 
     /** Lo más nuevo primero. */
-    public List<RegistroDeAuditoriaResponse> listar(AccionDeAuditoria accion, LocalDate desde, LocalDate hasta,
-            int limite, long salto) {
-        String nombre = accion == null ? null : accion.name();
-        return jdbc.query("SELECT a.uuid, a.creado_en, a.accion, a.entidad_uuid, a.detalle, a.actor_uuid, a.actor_rol,"
-            + " COALESCE(g.nombre_apellido, c.nombre_apellido, p.nombre_apellido) AS actor_nombre"
-            + " FROM audit_logs a"
-            + " LEFT JOIN gestores g ON a.actor_rol = 'GESTOR' AND g.uuid = a.actor_uuid"
-            + " LEFT JOIN clientes c ON a.actor_rol = 'CLIENTE' AND c.uuid = a.actor_uuid"
-            + " LEFT JOIN prestadores p ON a.actor_rol = 'PRESTADOR' AND p.uuid = a.actor_uuid"
-            + FILTRO + " ORDER BY a.creado_en DESC, a.id_audit_log DESC LIMIT ? OFFSET ?",
+    public List<RegistroDeAuditoriaResponse> listar(Filtro filtro, int limite, long salto) {
+        Object[] delFiltro = filtro.parametros();
+        Object[] parametros = Arrays.copyOf(delFiltro, delFiltro.length + 2);
+        parametros[parametros.length - 2] = limite;
+        parametros[parametros.length - 1] = salto;
+        return jdbc.query("SELECT a.uuid, a.creado_en, a.accion, a.entidad_uuid, a.detalle, a.actor_uuid, a.actor_rol, "
+            + NOMBRE + " AS actor_nombre" + DESDE + FILTRO + " ORDER BY a.creado_en DESC, a.id_audit_log DESC LIMIT ? OFFSET ?",
             (rs, i) -> {
                 AccionDeAuditoria leida = AccionDeAuditoria.valueOf(rs.getString("accion"));
                 String rol = rs.getString("actor_rol");
@@ -67,6 +89,6 @@ public class AuditoriaRepository {
                     rs.getObject("actor_uuid", UUID.class), rol == null ? null : Rol.valueOf(rol),
                     rs.getString("actor_nombre"));
             },
-            nombre, nombre, desde, desde, hasta, hasta, limite, salto);
+            parametros);
     }
 }
