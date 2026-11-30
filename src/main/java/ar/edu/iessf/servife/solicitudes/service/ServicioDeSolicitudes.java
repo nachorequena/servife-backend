@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ar.edu.iessf.servife.catalogo.domain.Disponibilidad;
 import ar.edu.iessf.servife.catalogo.repository.DisponibilidadRepository;
+import ar.edu.iessf.servife.common.auditoria.AccionAuditada;
+import ar.edu.iessf.servife.common.auditoria.AccionDeAuditoria;
 import ar.edu.iessf.servife.common.error.ConflictoException;
 import ar.edu.iessf.servife.common.formato.Dinero;
 import ar.edu.iessf.servife.common.error.RecursoNoEncontradoException;
@@ -69,10 +72,12 @@ public class ServicioDeSolicitudes {
     private final ServicioDeChats chats;
     private final UsuarioActual usuarioActual;
     private final Clock clock;
+    private final ApplicationEventPublisher eventos;
 
     public ServicioDeSolicitudes(SolicitudRepository solicitudes, ClienteRepository clientes,
             PrestadorRepository prestadores, DisponibilidadRepository disponibilidad, ArchivoRepository archivos,
-            Avisos avisos, ServicioDeChats chats, UsuarioActual usuarioActual, Clock clock) {
+            Avisos avisos, ServicioDeChats chats, UsuarioActual usuarioActual, Clock clock,
+            ApplicationEventPublisher eventos) {
         this.solicitudes = solicitudes;
         this.clientes = clientes;
         this.prestadores = prestadores;
@@ -82,6 +87,7 @@ public class ServicioDeSolicitudes {
         this.chats = chats;
         this.usuarioActual = usuarioActual;
         this.clock = clock;
+        this.eventos = eventos;
     }
 
     /** C1. Valida en orden prestador, fecha, día de trabajo e imágenes; el primer error corta. */
@@ -124,6 +130,7 @@ public class ServicioDeSolicitudes {
             cliente.getNombreApellido() + " te pidió un servicio para el "
                 + pedido.fechaDeseada().format(DIA_MES_ANIO) + ".",
             solicitud.getUuid());
+        eventos.publishEvent(AccionAuditada.de(AccionDeAuditoria.SOLICITUD_CREADA, solicitud.getUuid(), null));
 
         // mismo orden que C3 (por id_archivo), no el del pedido
         return SolicitudMapper.aRespuesta(solicitud, solicitudes.uuidsDeImagenes(solicitud.getId()), Rol.CLIENTE, hoy,
@@ -197,6 +204,7 @@ public class ServicioDeSolicitudes {
         // el UPDATE limpió el contexto: se recarga para responder y para avisar con los datos vigentes
         Solicitud actual = solicitudes.findDetalleByUuidAndEliminadoEnIsNull(uuid).orElseThrow();
         avisarCambio(actual, accion, destino, rol);
+        auditarEstado(uuid, origen, destino);
         return SolicitudMapper.aRespuesta(actual, solicitudes.uuidsDeImagenes(actual.getId()), rol, hoyEnArgentina(),
             chats.uuidDelChat(actual));
     }
@@ -221,6 +229,11 @@ public class ServicioDeSolicitudes {
         if (filas == 0) {
             throw new ConflictoException("TRANSICION_INVALIDA", "La solicitud cambió mientras tanto. Recargala.");
         }
+        auditarEstado(uuid, EstadoSolicitud.FINALIZADA, EstadoSolicitud.VALORADA);
+    }
+
+    private void auditarEstado(UUID uuid, EstadoSolicitud origen, EstadoSolicitud destino) {
+        eventos.publishEvent(AccionAuditada.de(AccionDeAuditoria.SOLICITUD_ESTADO, uuid, origen + " → " + destino));
     }
 
     /** Aviso a la otra parte: quién actuó, qué hizo, y motivo o precio si hay. */

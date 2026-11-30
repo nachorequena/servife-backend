@@ -3,6 +3,7 @@ package ar.edu.iessf.servife.gestion.service;
 import java.time.Clock;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -10,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ar.edu.iessf.servife.catalogo.dto.TipoServicioResponse;
+import ar.edu.iessf.servife.common.auditoria.AccionAuditada;
+import ar.edu.iessf.servife.common.auditoria.AccionDeAuditoria;
 import ar.edu.iessf.servife.common.error.ConflictoException;
 import ar.edu.iessf.servife.common.error.RecursoNoEncontradoException;
 import ar.edu.iessf.servife.common.paginacion.Pagina;
@@ -35,14 +38,16 @@ public class ServicioDeValidacion {
     private final ServicioDeDocumentos documentos;
     private final Avisos avisos;
     private final Clock reloj;
+    private final ApplicationEventPublisher eventos;
 
     public ServicioDeValidacion(PrestadorRepository prestadores, GestorRepository gestores, ServicioDeDocumentos documentos,
-            Avisos avisos, Clock reloj) {
+            Avisos avisos, Clock reloj, ApplicationEventPublisher eventos) {
         this.prestadores = prestadores;
         this.gestores = gestores;
         this.documentos = documentos;
         this.avisos = avisos;
         this.reloj = reloj;
+        this.eventos = eventos;
     }
 
     /**
@@ -92,6 +97,8 @@ public class ServicioDeValidacion {
             avisos.avisar(existente, TipoDeAviso.PERFIL_RECHAZADO, "Tu perfil fue rechazado",
                 "Tu perfil no fue aprobado." + (motivoLimpio != null ? " Motivo: " + motivoLimpio : ""), null);
         }
+        eventos.publishEvent(AccionAuditada.de(
+            aprobar ? AccionDeAuditoria.PRESTADOR_APROBADO : AccionDeAuditoria.PRESTADOR_RECHAZADO, uuid, null));
         return new ValidacionResponse(uuid, nuevo);
     }
 

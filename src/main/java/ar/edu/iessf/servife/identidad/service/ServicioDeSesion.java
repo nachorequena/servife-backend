@@ -4,11 +4,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ar.edu.iessf.servife.common.auditoria.AccionAuditada;
+import ar.edu.iessf.servife.common.auditoria.AccionDeAuditoria;
 import ar.edu.iessf.servife.common.error.ConflictoException;
 import ar.edu.iessf.servife.common.error.NegocioException;
 import ar.edu.iessf.servife.identidad.domain.Cuenta;
@@ -29,11 +32,14 @@ public class ServicioDeSesion {
     private final Cuentas cuentas;
     private final ServicioDeTokens tokens;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventos;
 
-    public ServicioDeSesion(Cuentas cuentas, ServicioDeTokens tokens, PasswordEncoder passwordEncoder) {
+    public ServicioDeSesion(Cuentas cuentas, ServicioDeTokens tokens, PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher eventos) {
         this.cuentas = cuentas;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
+        this.eventos = eventos;
     }
 
     /**
@@ -70,7 +76,11 @@ public class ServicioDeSesion {
         }
         Cuenta cuenta = coinciden.get(0);
         verificarActiva(cuenta);
-        return tokens.emitir(cuenta.getUuid(), cuenta.getRol());
+        TokensResponse emitidos = tokens.emitir(cuenta.getUuid(), cuenta.getRol());
+        // Todavía no hay JWT en el pedido: el actor va explícito. Renovar (A3) no cuenta como ingreso.
+        eventos.publishEvent(new AccionAuditada(AccionDeAuditoria.INGRESO, cuenta.getUuid(), null, cuenta.getUuid(),
+            cuenta.getRol()));
+        return emitidos;
     }
 
     /** Rota el refresh: consume el viejo y emite un par nuevo. Cuenta inexistente o dada de baja: 401; suspendida: 403. */
