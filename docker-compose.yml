@@ -36,8 +36,14 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRETO: ${JWT_SECRETO}
       CORS_ORIGENES: ${CORS_ORIGENES}
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
+      # Sin estas variables en .env, los correos van a Mailpit. Para que lleguen a una casilla real: README.md.
+      MAIL_HOST: ${MAIL_HOST_COMPOSE:-mailpit}
+      MAIL_PORT: ${MAIL_PORT_COMPOSE:-1025}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_USUARIO: ${MAIL_USUARIO:-}
+      MAIL_CONTRASENIA: ${MAIL_CONTRASENIA:-}
+      MAIL_REMITENTE: ${MAIL_REMITENTE:-no-responder@servife.local}
       GESTOR_INICIAL_EMAIL: ${GESTOR_INICIAL_EMAIL:-}
       GESTOR_INICIAL_CONTRASENIA: ${GESTOR_INICIAL_CONTRASENIA:-}
       GESTOR_INICIAL_NOMBRE: ${GESTOR_INICIAL_NOMBRE:-}
