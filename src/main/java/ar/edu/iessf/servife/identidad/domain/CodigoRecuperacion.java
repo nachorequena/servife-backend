@@ -7,13 +7,15 @@ import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Código de recuperación de contraseña (tabla codigos_recuperacion). Solo se guarda el SHA-256 del
+ * Código de 6 dígitos mandado por correo, para recuperar la contraseña o verificar el correo (tabla codigos_recuperacion). Solo se guarda el SHA-256 del
  * código de 6 dígitos. No extiende EntidadBase: la tabla no tiene uuid ni eliminado_en.
  */
 @Entity
@@ -30,6 +32,10 @@ public class CodigoRecuperacion {
 
     @Column(name = "email", nullable = false, updatable = false, length = 254)
     private String email;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "proposito", nullable = false, updatable = false, length = 20)
+    private PropositoDeCodigo proposito = PropositoDeCodigo.RECUPERAR;
 
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "codigo_hash", nullable = false, updatable = false, length = 64)
@@ -55,6 +61,12 @@ public class CodigoRecuperacion {
         this.codigoHash = codigoHash;
         this.creadoEn = creadoEn;
         this.expiraEn = expiraEn;
+    }
+
+    public CodigoRecuperacion(String email, String codigoHash, Instant creadoEn, Instant expiraEn,
+            PropositoDeCodigo proposito) {
+        this(email, codigoHash, creadoEn, expiraEn);
+        this.proposito = proposito;
     }
 
     /** Sirve si no fue usado, no venció y no agotó los intentos. */

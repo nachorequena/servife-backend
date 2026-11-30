@@ -1,5 +1,6 @@
 package ar.edu.iessf.servife.identidad.domain;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import ar.edu.iessf.servife.common.seguridad.Rol;
@@ -36,6 +37,15 @@ public interface Cuenta {
 
     /** Cambia el email, normalizado; el servicio ya verificó que no lo use otra cuenta (E14, porción 5). */
     void cambiarEmail(String email);
+
+    /** Si ya verificó su correo (D49). Los gestores no verifican: los crea otro gestor. */
+    default boolean correoVerificado() {
+        return true;
+    }
+
+    /** Marca el correo como verificado; no hace nada si ya lo estaba o si la cuenta no verifica. */
+    default void marcarCorreoVerificado(Instant ahora) {
+    }
 
     /** Baja lógica (E15, porción 5): la implementa EntidadBase. */
     void darDeBaja();

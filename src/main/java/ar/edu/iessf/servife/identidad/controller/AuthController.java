@@ -13,14 +13,17 @@ import ar.edu.iessf.servife.common.seguridad.UsuarioActual;
 import ar.edu.iessf.servife.identidad.dto.ConfirmarRecuperacionRequest;
 import ar.edu.iessf.servife.identidad.dto.LoginRequest;
 import ar.edu.iessf.servife.identidad.dto.RecuperarRequest;
+import ar.edu.iessf.servife.identidad.dto.ReenviarCodigoRequest;
 import ar.edu.iessf.servife.identidad.dto.RefreshRequest;
 import ar.edu.iessf.servife.identidad.dto.RegistroRequest;
 import ar.edu.iessf.servife.identidad.dto.TokensResponse;
 import ar.edu.iessf.servife.identidad.dto.UsuarioResponse;
+import ar.edu.iessf.servife.identidad.dto.VerificarCorreoRequest;
 import ar.edu.iessf.servife.identidad.service.ServicioDeCuenta;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRecuperacion;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRegistro;
 import ar.edu.iessf.servife.identidad.service.ServicioDeSesion;
+import ar.edu.iessf.servife.identidad.service.ServicioDeVerificacion;
 import jakarta.validation.Valid;
 
 /**
@@ -40,14 +43,17 @@ public class AuthController {
 
     private final ServicioDeRecuperacion recuperacion;
 
+    private final ServicioDeVerificacion verificacion;
+
     private final UsuarioActual usuarioActual;
 
     public AuthController(ServicioDeRegistro registro, ServicioDeSesion sesion, ServicioDeCuenta cuenta,
-        ServicioDeRecuperacion recuperacion, UsuarioActual usuarioActual) {
+        ServicioDeRecuperacion recuperacion, ServicioDeVerificacion verificacion, UsuarioActual usuarioActual) {
         this.registro = registro;
         this.sesion = sesion;
         this.cuenta = cuenta;
         this.recuperacion = recuperacion;
+        this.verificacion = verificacion;
         this.usuarioActual = usuarioActual;
     }
 
@@ -92,6 +98,22 @@ public class AuthController {
     @PostMapping("/recuperar/confirmar")
     public ResponseEntity<Void> confirmarRecuperacion(@Valid @RequestBody ConfirmarRecuperacionRequest pedido) {
         recuperacion.confirmar(pedido);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** A15 · POST /auth/verificar · CU01 · Verifica el correo con el código recibido (D49). 204 o 400 CODIGO_INVALIDO. */
+    @PreAuthorize("permitAll()")
+    @PostMapping("/verificar")
+    public ResponseEntity<Void> verificarCorreo(@Valid @RequestBody VerificarCorreoRequest pedido) {
+        verificacion.confirmar(pedido);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** A16 · POST /auth/verificar/reenviar · CU01 · Manda otro código si hay algo para verificar. Siempre 204. */
+    @PreAuthorize("permitAll()")
+    @PostMapping("/verificar/reenviar")
+    public ResponseEntity<Void> reenviarCodigo(@Valid @RequestBody ReenviarCodigoRequest pedido) {
+        verificacion.reenviar(pedido);
         return ResponseEntity.noContent().build();
     }
 }

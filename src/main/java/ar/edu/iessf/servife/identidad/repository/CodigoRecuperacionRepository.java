@@ -9,19 +9,23 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import ar.edu.iessf.servife.identidad.domain.CodigoRecuperacion;
+import ar.edu.iessf.servife.identidad.domain.PropositoDeCodigo;
 
 public interface CodigoRecuperacionRepository extends JpaRepository<CodigoRecuperacion, Long> {
 
-    /** El último código sin usar del email (que debe venir normalizado). */
-    Optional<CodigoRecuperacion> findFirstByEmailAndUsadoEnIsNullOrderByIdDesc(String email);
+    /** El último código sin usar del email (que debe venir normalizado) para ese propósito. */
+    Optional<CodigoRecuperacion> findFirstByEmailAndPropositoAndUsadoEnIsNullOrderByIdDesc(String email,
+        PropositoDeCodigo proposito);
 
-    /** Cuántos códigos se emitieron para el email (normalizado) desde el instante dado, usados o no. */
-    long countByEmailAndCreadoEnAfter(String email, Instant desde);
+    /** Cuántos códigos de ese propósito se emitieron para el email (normalizado) desde el instante dado, usados o no. */
+    long countByEmailAndPropositoAndCreadoEnAfter(String email, PropositoDeCodigo proposito, Instant desde);
 
-    /** Marca como usados todos los códigos pendientes del email: pedir uno nuevo invalida los anteriores. */
+    /** Marca como usados los códigos pendientes del email para ese propósito: pedir uno nuevo invalida los anteriores. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update CodigoRecuperacion c set c.usadoEn = :ahora where c.email = :email and c.usadoEn is null")
-    int invalidarPendientes(@Param("email") String email, @Param("ahora") Instant ahora);
+    @Query("update CodigoRecuperacion c set c.usadoEn = :ahora where c.email = :email "
+        + "and c.proposito = :proposito and c.usadoEn is null")
+    int invalidarPendientes(@Param("email") String email, @Param("proposito") PropositoDeCodigo proposito,
+        @Param("ahora") Instant ahora);
 
     /**
      * Suma un intento fallido solo si el código sigue vigente (sin usar, con menos de 5 intentos y sin

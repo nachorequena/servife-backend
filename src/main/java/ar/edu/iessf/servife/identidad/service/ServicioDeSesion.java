@@ -76,6 +76,11 @@ public class ServicioDeSesion {
         }
         Cuenta cuenta = coinciden.get(0);
         verificarActiva(cuenta);
+        // Después de la contraseña: quien no la sabe no se entera de que falta verificar (D49).
+        if (!cuenta.correoVerificado()) {
+            throw new NegocioException(HttpStatus.FORBIDDEN, "CORREO_SIN_VERIFICAR",
+                "Todavía no verificaste tu correo.");
+        }
         TokensResponse emitidos = tokens.emitir(cuenta.getUuid(), cuenta.getRol());
         // Todavía no hay JWT en el pedido: el actor va explícito. Renovar (A3) no cuenta como ingreso.
         eventos.publishEvent(new AccionAuditada(AccionDeAuditoria.INGRESO, cuenta.getUuid(), null, cuenta.getUuid(),

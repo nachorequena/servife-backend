@@ -38,15 +38,18 @@ public class ServicioDeRegistro {
     private final TipoServicioRepository tiposServicio;
     private final PasswordEncoder passwordEncoder;
     private final UsuarioMapper mapper;
+    private final ServicioDeVerificacion verificacion;
 
     public ServicioDeRegistro(Cuentas cuentas, ClienteRepository clientes, PrestadorRepository prestadores,
-            TipoServicioRepository tiposServicio, PasswordEncoder passwordEncoder, UsuarioMapper mapper) {
+            TipoServicioRepository tiposServicio, PasswordEncoder passwordEncoder, UsuarioMapper mapper,
+            ServicioDeVerificacion verificacion) {
         this.cuentas = cuentas;
         this.clientes = clientes;
         this.prestadores = prestadores;
         this.tiposServicio = tiposServicio;
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper;
+        this.verificacion = verificacion;
     }
 
     /**
@@ -58,13 +61,28 @@ public class ServicioDeRegistro {
         String email = Cuentas.normalizar(pedido.email());
         boolean esPrestador = ROL_PRESTADOR.equals(pedido.rol());
         Contrasenias.validarLargo("contrasenia", pedido.contrasenia());
-        verificarEmailDisponible(email, esPrestador ? Rol.PRESTADOR : Rol.CLIENTE, pedido.contrasenia());
+        boolean verificado = verificarEmailDisponible(email, esPrestador ? Rol.PRESTADOR : Rol.CLIENTE,
+            pedido.contrasenia());
         TipoServicio tipo = esPrestador ? buscarTipo(pedido) : null;
         String hash = passwordEncoder.encode(pedido.contrasenia());
         try {
-            Cuenta guardada = esPrestador
-                ? prestadores.saveAndFlush(new Prestador(pedido.nombreApellido(), email, hash, tipo))
-                : clientes.saveAndFlush(new Cliente(pedido.nombreApellido(), email, hash));
+            Cuenta guardada;
+            if (esPrestador) {
+                Prestador nuevo = new Prestador(pedido.nombreApellido(), email, hash, tipo);
+                if (!verificado) {
+                    nuevo.exigirVerificacion();
+                }
+                guardada = prestadores.saveAndFlush(nuevo);
+            } else {
+                Cliente nuevo = new Cliente(pedido.nombreApellido(), email, hash);
+                if (!verificado) {
+                    nuevo.exigirVerificacion();
+                }
+                guardada = clientes.saveAndFlush(nuevo);
+            }
+            if (!verificado) {
+                verificacion.enviarCodigo(email);
+            }
             return mapper.aRespuesta(guardada);
         } catch (DataIntegrityViolationException e) {
             // Dos registros simultáneos con el mismo email: gana el primero. Cualquier otra violación es un bug.
@@ -87,12 +105,14 @@ public class ServicioDeRegistro {
     }
 
     /**
-     * D43. 409 EMAIL_YA_REGISTRADO, siempre con el mismo mensaje, si el email es de un gestor, de una
+     * Devuelve si el correo ya está verificado por la cuenta del otro rol.
+     *
+     * <p>D43. 409 EMAIL_YA_REGISTRADO, siempre con el mismo mensaje, si el email es de un gestor, de una
      * cuenta del mismo rol o de una del otro rol dada de baja, o si la contraseña no es la de la cuenta
      * del otro rol. Con la contraseña correcta y la otra cuenta suspendida, 403: no se esquiva una
      * suspensión sumando el otro rol.
      */
-    private void verificarEmailDisponible(String email, Rol rol, String contrasenia) {
+    private boolean verificarEmailDisponible(String email, Rol rol, String contrasenia) {
         Rol otroRol = rol == Rol.CLIENTE ? Rol.PRESTADOR : Rol.CLIENTE;
         if (cuentas.buscarPorEmailConBajas(email, Rol.GESTOR).isPresent()
                 || cuentas.buscarPorEmailConBajas(email, rol).isPresent()) {
@@ -100,7 +120,7 @@ public class ServicioDeRegistro {
         }
         Optional<Cuenta> otra = cuentas.buscarPorEmailConBajas(email, otroRol);
         if (otra.isEmpty()) {
-            return;
+            return false;
         }
         if (otra.get().estaEliminado() || !passwordEncoder.matches(contrasenia, otra.get().getContrasenia())) {
             throw emailYaRegistrado();
@@ -108,6 +128,8 @@ public class ServicioDeRegistro {
         if (otra.get().getEstadoCuenta() == EstadoCuenta.SUSPENDIDA) {
             throw new NegocioException(HttpStatus.FORBIDDEN, "CUENTA_SUSPENDIDA", "Tu cuenta está suspendida.");
         }
+        // La segunda cuenta del mismo correo hereda la verificación (D49).
+        return otra.get().correoVerificado();
     }
 
     private TipoServicio buscarTipo(RegistroRequest pedido) {

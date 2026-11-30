@@ -14,11 +14,11 @@ public class UsuarioMapper {
     public UsuarioResponse aRespuesta(Cuenta cuenta) {
         if (cuenta instanceof Cliente c) {
             return new UsuarioResponse(c.getUuid(), c.getRol(), c.getNombreApellido(), c.getEmail(),
-                c.getTelefono(), c.getDireccion(), c.getFecNacimiento(), null);
+                c.getTelefono(), c.getDireccion(), c.getFecNacimiento(), null, c.correoVerificado());
         }
         if (cuenta instanceof Prestador p) {
             return new UsuarioResponse(p.getUuid(), p.getRol(), p.getNombreApellido(), p.getEmail(),
-                p.getTelefono(), p.getDireccion(), p.getFecNacimiento(), p.getEstadoValidacion());
+                p.getTelefono(), p.getDireccion(), p.getFecNacimiento(), p.getEstadoValidacion(), p.correoVerificado());
         }
         return new UsuarioResponse(cuenta.getUuid(), cuenta.getRol(), cuenta.getNombreApellido(),
             cuenta.getEmail(), null, null, null, null);

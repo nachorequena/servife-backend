@@ -8,6 +8,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import ar.edu.iessf.servife.common.correo.EnviadorDeCorreos;
+import ar.edu.iessf.servife.identidad.domain.PropositoDeCodigo;
 
 /**
  * Envía el código por correo después del commit y fuera del hilo del pedido, así A8 responde igual
@@ -18,6 +19,8 @@ import ar.edu.iessf.servife.common.correo.EnviadorDeCorreos;
 public class EnvioDeCodigoDeRecuperacion {
 
     static final String ASUNTO = "Tu código de ServiFe";
+
+    static final String ASUNTO_DE_VERIFICACION = "Verificá tu correo en ServiFe";
 
     private static final Logger log = LoggerFactory.getLogger(EnvioDeCodigoDeRecuperacion.class);
 
@@ -30,11 +33,14 @@ public class EnvioDeCodigoDeRecuperacion {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void enviar(CodigoDeRecuperacionEmitido evento) {
+        boolean verificacion = evento.proposito() == PropositoDeCodigo.VERIFICAR;
+        String para = verificacion ? "verificar tu correo" : "recuperar la contraseña";
         try {
-            correos.enviar(evento.email(), ASUNTO, "Tu código para recuperar la contraseña es " + evento.codigo()
-                + ". Vence en " + evento.vigenciaEnMinutos() + " minutos. Si no lo pediste, ignorá este correo.");
+            correos.enviar(evento.email(), verificacion ? ASUNTO_DE_VERIFICACION : ASUNTO, "Tu código para " + para
+                + " es " + evento.codigo() + ". Vence en " + evento.vigenciaEnMinutos()
+                + " minutos. Si no lo pediste, ignorá este correo.");
         } catch (RuntimeException e) {
-            log.warn("No se pudo enviar el correo de recuperación ({})", e.getClass().getSimpleName());
+            log.warn("No se pudo enviar el correo con el código ({})", e.getClass().getSimpleName());
         }
     }
 }

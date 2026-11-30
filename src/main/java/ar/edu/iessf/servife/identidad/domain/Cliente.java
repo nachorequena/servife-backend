@@ -1,5 +1,6 @@
 package ar.edu.iessf.servife.identidad.domain;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 import ar.edu.iessf.servife.common.auditoria.EntidadBase;
@@ -41,6 +42,10 @@ public class Cliente extends EntidadBase implements Cuenta {
 
     @Column(name = "direccion")
     private String direccion;
+
+    /** null = pendiente de verificar (D49). Las cuentas nacen verificadas salvo las del registro público. */
+    @Column(name = "email_verificado_en")
+    private Instant emailVerificadoEn = Instant.now();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "estado_cuenta", nullable = false)
@@ -127,5 +132,22 @@ public class Cliente extends EntidadBase implements Cuenta {
     @Override
     public void setEstadoCuenta(EstadoCuenta estadoCuenta) {
         this.estadoCuenta = estadoCuenta;
+    }
+
+    @Override
+    public boolean correoVerificado() {
+        return emailVerificadoEn != null;
+    }
+
+    @Override
+    public void marcarCorreoVerificado(Instant ahora) {
+        if (emailVerificadoEn == null) {
+            emailVerificadoEn = ahora;
+        }
+    }
+
+    /** La cuenta no puede ingresar hasta cargar el código que se le manda al correo (A15). */
+    public void exigirVerificacion() {
+        emailVerificadoEn = null;
     }
 }
