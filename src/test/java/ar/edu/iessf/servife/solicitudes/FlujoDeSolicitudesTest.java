@@ -30,6 +30,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -97,6 +98,7 @@ class FlujoDeSolicitudesTest {
     @Autowired private RelojMovil reloj;
     @Autowired private GestorRepository gestores;
     @Autowired private PasswordEncoder codificador;
+    @Autowired private JdbcTemplate jdbc;
 
     private JsonNode llamar(MockHttpServletRequestBuilder pedido, String token, int estado, Object cuerpo)
             throws Exception {
@@ -267,5 +269,18 @@ class FlujoDeSolicitudesTest {
         assertThat(tiposDeAvisos(tokenPrestadorHoy)).contains("SOLICITUD_CANCELADA");
         assertThat(llamar(get(API + "/prestadores/" + uuidPrestador), tokenClienteHoy, 200, null)
             .get("serviciosRealizados").asLong()).isEqualTo(1);
+
+        // D47: la aprobación, las dos solicitudes y cada cambio de estado quedaron registrados con su autor
+        assertThat(jdbc.queryForList("SELECT actor_rol FROM audit_logs WHERE accion = 'PRESTADOR_APROBADO'"
+            + " AND entidad_uuid = ?::uuid", String.class, uuidPrestador)).containsExactly("GESTOR");
+        assertThat(jdbc.queryForList("SELECT accion || '|' || actor_rol || '|' || COALESCE(detalle, '') FROM audit_logs"
+            + " WHERE entidad_uuid IN (?::uuid, ?::uuid) ORDER BY id_audit_log", String.class, uuidSolicitud, uuidOtra))
+            .containsExactly(
+                "SOLICITUD_CREADA|CLIENTE|",
+                "SOLICITUD_ESTADO|PRESTADOR|PENDIENTE → ACEPTADA",
+                "SOLICITUD_ESTADO|PRESTADOR|ACEPTADA → EN_CURSO",
+                "SOLICITUD_ESTADO|PRESTADOR|EN_CURSO → FINALIZADA",
+                "SOLICITUD_CREADA|CLIENTE|",
+                "SOLICITUD_ESTADO|CLIENTE|PENDIENTE → CANCELADA");
     }
 }

@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,8 @@ import ar.edu.iessf.servife.catalogo.domain.TipoServicio;
 import ar.edu.iessf.servife.catalogo.dto.TipoServicioRequest;
 import ar.edu.iessf.servife.catalogo.dto.TipoServicioResponse;
 import ar.edu.iessf.servife.catalogo.repository.TipoServicioRepository;
+import ar.edu.iessf.servife.common.auditoria.AccionAuditada;
+import ar.edu.iessf.servife.common.auditoria.AccionDeAuditoria;
 import ar.edu.iessf.servife.common.error.ConflictoException;
 import ar.edu.iessf.servife.common.error.ErrorCampo;
 import ar.edu.iessf.servife.common.error.RecursoNoEncontradoException;
@@ -31,13 +34,16 @@ public class TipoServicioService {
     private final PrestadorRepository prestadores;
     private final GestorRepository gestores;
     private final UsuarioActual usuarioActual;
+    private final ApplicationEventPublisher eventos;
 
     public TipoServicioService(TipoServicioRepository repositorio, PrestadorRepository prestadores,
-            GestorRepository gestores, UsuarioActual usuarioActual) {
+            GestorRepository gestores, UsuarioActual usuarioActual,
+            ApplicationEventPublisher eventos) {
         this.repositorio = repositorio;
         this.prestadores = prestadores;
         this.gestores = gestores;
         this.usuarioActual = usuarioActual;
+        this.eventos = eventos;
     }
 
     /** Tipos de servicio no dados de baja, ordenados por nombre. */
@@ -67,7 +73,7 @@ public class TipoServicioService {
             } else {
                 tipo = new TipoServicio(nombre, pedido.icono(), pedido.requiereMatricula(), gestor);
             }
-            return aRespuesta(repositorio.saveAndFlush(tipo));
+            return guardarYAuditar(tipo, AccionDeAuditoria.SERVICIO_CREADO);
         } catch (DataIntegrityViolationException e) {
             throw traducir(e);
         }
@@ -88,7 +94,7 @@ public class TipoServicioService {
         tipo.cambiarIcono(pedido.icono());
         tipo.cambiarRequiereMatricula(pedido.requiereMatricula());
         try {
-            return aRespuesta(repositorio.saveAndFlush(tipo));
+            return guardarYAuditar(tipo, AccionDeAuditoria.SERVICIO_EDITADO);
         } catch (DataIntegrityViolationException e) {
             throw traducir(e);
         }
@@ -104,6 +110,17 @@ public class TipoServicioService {
         }
         tipo.darDeBaja();
         repositorio.save(tipo);
+        auditar(AccionDeAuditoria.SERVICIO_DADO_DE_BAJA, tipo);
+    }
+
+    private TipoServicioResponse guardarYAuditar(TipoServicio tipo, AccionDeAuditoria accion) {
+        TipoServicio guardado = repositorio.saveAndFlush(tipo);
+        auditar(accion, guardado);
+        return aRespuesta(guardado);
+    }
+
+    private void auditar(AccionDeAuditoria accion, TipoServicio tipo) {
+        eventos.publishEvent(AccionAuditada.de(accion, tipo.getUuid(), tipo.getNombre()));
     }
 
     private TipoServicio buscarActivo(UUID uuid) {

@@ -10,6 +10,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ar.edu.iessf.servife.common.auditoria.AccionAuditada;
+import ar.edu.iessf.servife.common.auditoria.AccionDeAuditoria;
 import ar.edu.iessf.servife.common.auditoria.EntidadBase;
 import ar.edu.iessf.servife.common.error.ConflictoException;
 import ar.edu.iessf.servife.common.error.RecursoNoEncontradoException;
@@ -88,7 +90,9 @@ public class ServicioDeUsuarios {
             throw ServicioDeRegistro.emailYaRegistrado();
         }
         Gestor gestor = new Gestor(pedido.nombreApellido().trim(), pedido.email(), encoder.encode(pedido.contrasenia()));
-        return aRespuesta(guardar(gestor));
+        UsuarioAdminResponse creado = aRespuesta(guardar(gestor));
+        auditar(AccionDeAuditoria.GESTOR_CREADO, gestor);
+        return creado;
     }
 
     /** E14: nombre, email y teléfono. 404 si no existe o está dado de baja; 400 si se manda teléfono a un gestor. */
@@ -116,7 +120,9 @@ public class ServicioDeUsuarios {
             case Gestor g -> g.setNombreApellido(pedido.nombreApellido().trim());
             default -> throw new IllegalStateException("Tipo de cuenta desconocido");
         }
-        return aRespuesta(guardar(cuenta));
+        UsuarioAdminResponse actualizado = aRespuesta(guardar(cuenta));
+        auditar(AccionDeAuditoria.USUARIO_EDITADO, cuenta);
+        return actualizado;
     }
 
     /**
@@ -142,6 +148,8 @@ public class ServicioDeUsuarios {
         }
         eventos.publishEvent(new EstadoDeCuentaCambiado(guardada.getEmail(), guardada.getNombreApellido(),
             pedido.estado(), motivo));
+        auditar(pedido.estado() == EstadoCuenta.SUSPENDIDA ? AccionDeAuditoria.USUARIO_SUSPENDIDO
+            : AccionDeAuditoria.USUARIO_REACTIVADO, guardada);
         return aRespuesta(guardada);
     }
 
@@ -153,6 +161,12 @@ public class ServicioDeUsuarios {
         cuenta.darDeBaja();
         guardar(cuenta);
         tokens.revocarTodos(uuid);
+        auditar(AccionDeAuditoria.USUARIO_DADO_DE_BAJA, cuenta);
+    }
+
+    /** El detalle es solo el rol de la cuenta afectada: ni nombre, ni correo, ni motivo (07-security.md). */
+    private void auditar(AccionDeAuditoria accion, Cuenta cuenta) {
+        eventos.publishEvent(AccionAuditada.de(accion, cuenta.getUuid(), cuenta.getRol().name()));
     }
 
     private static void noSobreLaPropiaCuenta(UUID uuid, UUID uuidGestor) {

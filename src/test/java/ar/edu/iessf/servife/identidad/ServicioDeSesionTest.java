@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -70,6 +71,7 @@ class ServicioDeSesionTest {
     @Autowired private JwtEncoder jwtEncoder;
     @Autowired private JwtDecoder jwtDecoder;
     @Autowired private JwtPropiedades propiedades;
+    @Autowired private ApplicationEventPublisher eventos;
 
     private RelojDePrueba reloj;
     private PasswordEncoder encoderEspiado;
@@ -81,7 +83,7 @@ class ServicioDeSesionTest {
         reloj = new RelojDePrueba();
         encoderEspiado = spy(passwordEncoder);
         tokens = new ServicioDeTokens(refreshTokens, jwtEncoder, propiedades, reloj);
-        sesion = new ServicioDeSesion(cuentas, tokens, encoderEspiado);
+        sesion = new ServicioDeSesion(cuentas, tokens, encoderEspiado, eventos);
     }
 
     private Cliente guardarAna() {
