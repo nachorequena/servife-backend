@@ -82,9 +82,13 @@ class FlujoDeIdentidadTest {
     }
 
     private String capturarCodigo(String email) {
+        return capturarCodigo(email, "Tu código de ServiFe", 1);
+    }
+
+    private String capturarCodigo(String email, String asunto, int cuantos) {
         ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
-        verify(correos, timeout(5000)).enviar(eq(email), any(), texto.capture());
-        Matcher m = Pattern.compile("\\b(\\d{6})\\b").matcher(texto.getValue());
+        verify(correos, timeout(5000).times(cuantos)).enviar(eq(email), eq(asunto), texto.capture());
+        Matcher m = Pattern.compile("\\b(\\d{6})\\b").matcher(texto.getAllValues().get(cuantos - 1));
         assertThat(m.find()).as("código de 6 dígitos en el correo").isTrue();
         return m.group(1);
     }
@@ -109,6 +113,11 @@ class FlujoDeIdentidadTest {
             "Pedro Gasista", "email", email, "contrasenia", CONTRASENIA, "idTipoServicio", idGas));
         assertThat(registrado.get("rol").asText()).isEqualTo("PRESTADOR");
         assertThat(registrado.has("contrasenia")).isFalse();
+
+        // D49: sin verificar no ingresa; A15 con el código del correo
+        login(email, CONTRASENIA, 403);
+        enviar("/auth/verificar", 204,
+            Map.of("email", email, "codigo", capturarCodigo(email, "Verificá tu correo en ServiFe", 1)));
 
         // A2 + A4
         JsonNode sesion = login(email, CONTRASENIA, 200);
@@ -164,6 +173,9 @@ class FlujoDeIdentidadTest {
             "contrasenia", CONTRASENIA));
         enviar("/auth/registro", 201, Map.of("rol", "PRESTADOR", "nombreApellido", "Ana Doble", "email", email,
             "contrasenia", CONTRASENIA, "idTipoServicio", idTipo));
+        // D49: un solo código verifica las dos cuentas (el segundo invalidó al primero)
+        enviar("/auth/verificar", 204,
+            Map.of("email", email, "codigo", capturarCodigo(email, "Verificá tu correo en ServiFe", 2)));
 
         // A2 sin rol: pide elegir; con rol entra con esa cuenta (A4 lo confirma)
         assertThat(login(email, CONTRASENIA, 409).get("codigo").asText()).isEqualTo("ELEGIR_ROL");

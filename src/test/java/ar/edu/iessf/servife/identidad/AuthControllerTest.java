@@ -47,6 +47,7 @@ import ar.edu.iessf.servife.identidad.service.ServicioDeCuenta;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRecuperacion;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRegistro;
 import ar.edu.iessf.servife.identidad.service.ServicioDeSesion;
+import ar.edu.iessf.servife.identidad.service.ServicioDeVerificacion;
 
 /** Endpoints de /auth (A1 a A4, A8 y A9). */
 @WebMvcTest(controllers = AuthController.class)
@@ -78,6 +79,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private ServicioDeRecuperacion recuperacion;
+
+    @MockitoBean
+    private ServicioDeVerificacion verificacion;
 
     private ResultActions registrar(String json) throws Exception {
         return mvc.perform(post(CONTEXTO + "/auth/registro").contextPath(CONTEXTO)
@@ -409,5 +413,33 @@ class AuthControllerTest {
             """)
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
+    }
+
+    // --- A15 y A16 verificación del correo ---
+
+    @Test
+    void verificarYReenviarSonPublicosYDan204() throws Exception {
+        enviar("/auth/verificar", """
+            {"email":" ana@mail.com ","codigo":"123456"}
+            """)
+            .andExpect(status().isNoContent());
+        enviar("/auth/verificar/reenviar", """
+            {"email":"ana@mail.com"}
+            """)
+            .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void verificarConDatosMalFormadosDa400() throws Exception {
+        enviar("/auth/verificar", """
+            {"email":"ana@mail.com","codigo":"12a"}
+            """)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errores[0].campo").value("codigo"));
+        enviar("/auth/verificar/reenviar", """
+            {"email":"no-es-un-mail"}
+            """)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errores[0].campo").value("email"));
     }
 }

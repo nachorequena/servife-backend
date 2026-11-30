@@ -160,6 +160,9 @@ class FlujoDeSolicitudesTest {
             "idTipoServicio", idGas)).get("uuid").asText();
         llamar(post(API + "/auth/registro"), null, 201, Map.of("rol", "CLIENTE", "nombreApellido", "Ana Cliente",
             "email", emailCliente, "contrasenia", CONTRASENIA));
+        // La verificación del correo (D49) tiene sus propios tests: acá se da por hecha.
+        jdbc.update("UPDATE clientes SET email_verificado_en = now() WHERE email = ?", emailCliente);
+        jdbc.update("UPDATE prestadores SET email_verificado_en = now() WHERE email = ?", emailPrestador);
         String tokenPrestador = login(emailPrestador);
         String tokenCliente = login(emailCliente);
 

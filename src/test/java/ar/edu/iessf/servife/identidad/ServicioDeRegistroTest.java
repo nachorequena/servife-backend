@@ -42,6 +42,7 @@ import ar.edu.iessf.servife.identidad.repository.ClienteRepository;
 import ar.edu.iessf.servife.identidad.repository.PrestadorRepository;
 import ar.edu.iessf.servife.identidad.service.Cuentas;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRegistro;
+import ar.edu.iessf.servife.identidad.service.ServicioDeVerificacion;
 
 @ExtendWith(MockitoExtension.class)
 class ServicioDeRegistroTest {
@@ -54,13 +55,14 @@ class ServicioDeRegistroTest {
     @Mock private PrestadorRepository prestadores;
     @Mock private TipoServicioRepository tiposServicio;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private ServicioDeVerificacion verificacion;
 
     private ServicioDeRegistro servicio;
 
     @BeforeEach
     void preparar() {
         servicio = new ServicioDeRegistro(cuentas, clientes, prestadores, tiposServicio, passwordEncoder,
-            new UsuarioMapper());
+            new UsuarioMapper(), verificacion);
         // Por defecto el email está libre en los tres roles; cada test pisa el que le importa.
         lenient().when(cuentas.buscarPorEmailConBajas(any(), any())).thenReturn(Optional.empty());
     }

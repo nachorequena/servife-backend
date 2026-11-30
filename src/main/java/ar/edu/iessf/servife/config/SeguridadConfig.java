@@ -30,7 +30,7 @@ public class SeguridadConfig {
 
     private static final String[] PUBLICOS = {
         "/auth/registro", "/auth/login", "/auth/refresh", "/auth/recuperar",
-        "/auth/recuperar/confirmar"
+        "/auth/recuperar/confirmar", "/auth/verificar", "/auth/verificar/reenviar"
     };
 
     private static final String[] DOCUMENTACION = {

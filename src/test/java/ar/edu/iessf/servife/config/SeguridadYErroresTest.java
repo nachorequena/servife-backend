@@ -32,6 +32,7 @@ import ar.edu.iessf.servife.identidad.service.ServicioDeCuenta;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRecuperacion;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRegistro;
 import ar.edu.iessf.servife.identidad.service.ServicioDeSesion;
+import ar.edu.iessf.servife.identidad.service.ServicioDeVerificacion;
 
 /**
  * Base transversal: autenticación, roles y formato único de error (.ai/05, .ai/07).
@@ -70,6 +71,9 @@ class SeguridadYErroresTest {
 
     @MockitoBean
     private ServicioDeRecuperacion recuperacion;
+
+    @MockitoBean
+    private ServicioDeVerificacion verificacion;
 
     @MockitoBean
     private ServicioDePerfilDePrestador perfilDePrestador;

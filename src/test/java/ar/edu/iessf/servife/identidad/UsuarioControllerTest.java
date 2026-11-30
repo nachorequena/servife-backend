@@ -47,6 +47,7 @@ import ar.edu.iessf.servife.identidad.service.ServicioDeCuenta;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRecuperacion;
 import ar.edu.iessf.servife.identidad.service.ServicioDeRegistro;
 import ar.edu.iessf.servife.identidad.service.ServicioDeSesion;
+import ar.edu.iessf.servife.identidad.service.ServicioDeVerificacion;
 
 /** A4 (GET /auth/me), A6 (PUT /usuarios/me) y A7 (PATCH /usuarios/me/password). */
 @WebMvcTest(controllers = {UsuarioController.class, AuthController.class})
@@ -77,6 +78,9 @@ class UsuarioControllerTest {
 
     @MockitoBean
     private ServicioDeRecuperacion recuperacion;
+
+    @MockitoBean
+    private ServicioDeVerificacion verificacion;
 
     private static JwtRequestPostProcessor como(String rol) {
         return jwt()
