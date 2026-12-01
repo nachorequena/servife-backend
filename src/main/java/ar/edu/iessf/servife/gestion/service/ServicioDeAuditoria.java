@@ -27,6 +27,9 @@ import ar.edu.iessf.servife.gestion.repository.AuditoriaRepository;
 @Service
 public class ServicioDeAuditoria {
 
+    /** Igual que la búsqueda de usuarios (E3). */
+    private static final int MAXIMO_TEXTO = 120;
+
     private final AuditoriaRepository auditoria;
     private final UsuarioActual usuarioActual;
     private final Clock reloj;
@@ -52,16 +55,24 @@ public class ServicioDeAuditoria {
         auditoria.insertar(reloj.instant(), actor, rol, evento.accion(), evento.entidadUuid(), evento.detalle());
     }
 
-    /** E17. Filtros opcionales; desde posterior a hasta: 400. */
+    /**
+     * E17. Filtros opcionales: acción, rol y nombre de quien la hizo (texto) y rango de fechas. 400 si desde es
+     * posterior a hasta o si el texto es demasiado largo.
+     */
     @Transactional(readOnly = true)
-    public Pagina<RegistroDeAuditoriaResponse> listar(AccionDeAuditoria accion, LocalDate desde, LocalDate hasta,
-            Integer page, Integer size) {
+    public Pagina<RegistroDeAuditoriaResponse> listar(AccionDeAuditoria accion, Rol rol, String texto,
+            LocalDate desde, LocalDate hasta, Integer page, Integer size) {
         if (desde != null && hasta != null && desde.isAfter(hasta)) {
             throw new ValidacionException("desde", "no puede ser posterior a hasta");
         }
+        String limpio = texto == null || texto.isBlank() ? null : texto.trim();
+        if (limpio != null && limpio.length() > MAXIMO_TEXTO) {
+            throw new ValidacionException("texto", "es demasiado largo");
+        }
         Pageable pedido = Paginacion.pedir(page, size, Sort.unsorted());
-        long total = auditoria.contar(accion, desde, hasta);
-        return new Pagina<>(auditoria.listar(accion, desde, hasta, pedido.getPageSize(), pedido.getOffset()),
+        AuditoriaRepository.Filtro filtro = new AuditoriaRepository.Filtro(accion, rol, limpio, desde, hasta);
+        long total = auditoria.contar(filtro);
+        return new Pagina<>(auditoria.listar(filtro, pedido.getPageSize(), pedido.getOffset()),
             pedido.getPageNumber(), pedido.getPageSize(), total, (int) Math.ceilDiv(total, pedido.getPageSize()));
     }
 
